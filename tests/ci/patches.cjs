@@ -42,7 +42,9 @@ ci.run(async (t) => {
       return { code: error.status, out: String(error.stdout || '') };
     }
   };
-  const shaIn = (file) => root(`[ -f /var/www/html/${file} ] && sha256sum /var/www/html/${file} | cut -d' ' -f1 || echo absent`).trim();
+  // The catalog writes {admin}/ for the back-office folder; in the shop it is the renamed admin directory.
+  const onDisk = (file) => `/var/www/html/${file.replace('{admin}/', `${t.env.admin}/`)}`;
+  const shaIn = (file) => root(`[ -f ${onDisk(file)} ] && sha256sum ${onDisk(file)} | cut -d' ' -f1 || echo absent`).trim();
   const stamp = () => String(Date.now()) + crypto.randomBytes(2).toString('hex');
   const base = t.env.base;
   const admin = `${base}/${t.env.admin}`;
@@ -202,6 +204,187 @@ echo json_encode(['id' => (int) $c->id, 'secure_key' => $c->secure_key, 'token' 
     return page;
   };
   const linkTo = (page, part) => page.evaluate((p) => { const a = [...document.querySelectorAll('a[href]')].find((x) => x.href.includes(p)); return a ? a.href : null; }, part);
+
+  // B2: an SVG carrying a script, sent through the file manager (img/cms/) and through the shop logo form.
+  const b2 = async () => {
+    const run = stamp();
+    const evil = `<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg"><script>alert('PRESTAI-B2-${run}')</script></svg>\n`;
+    const page = await login();
+    const out = { run };
+    // The file manager: a dialog page sets the session witness, then the upload lands in img/cms/.
+    await page.goto(`${admin}/filemanager/dialog.php?type=1&popup=1&field_id=x&lang=en`);
+    const name = `b2-${run}.svg`;
+    const upload = await page.context().request.post(`${admin}/filemanager/upload.php`, {
+      multipart: { path: '', path_thumb: '', type: '0', lang: 'en', popup: '1', field_id: 'x', fldr: '', file: { name, mimeType: 'image/svg+xml', buffer: Buffer.from(evil) } },
+    });
+    out.managerStatus = upload.status();
+    out.manager = root(`ls /var/www/html/img/cms/ 2>/dev/null | grep -F ${JSON.stringify('b2-' + run)} || echo none`).trim();
+    out.managerServed = out.manager !== 'none' ? (await (await fetch(`${base}/img/cms/${out.manager.split('\n')[0]}`)).text()).includes(`PRESTAI-B2-${run}`) : false;
+    root(`rm -f /var/www/html/img/cms/b2-${run}* 2>/dev/null || true`);
+    // The shop logo: Design > Theme & Logo, the header logo field (LogoUploader). The page is reached by its menu
+    // link, which carries the admin token (a bare URL lands on the « compromised link » page).
+    const logo = await login();
+    const themesHref = await logo.evaluate(() => { const a = [...document.querySelectorAll('a[href]')].find((x) => x.href.includes('improve/design/themes') && x.href.includes('_token=')); return a ? a.href : null; });
+    if (themesHref) {
+      await logo.goto(themesHref);
+      await logo.waitForLoadState('networkidle');
+    }
+    const formInfo = await logo.evaluate(() => {
+      const file = document.querySelector('input[type="file"][name*="header_logo"]');
+      if (!file) { return null; }
+      const form = file.closest('form');
+      const tokenInput = form ? form.querySelector('input[name$="[_token]"]') : null;
+      return { action: form ? form.action : null, field: file.name, tokenName: tokenInput ? tokenInput.name : null, tokenValue: tokenInput ? tokenInput.value : null };
+    });
+    if (formInfo && formInfo.action && formInfo.field) {
+      const multipart = { [formInfo.field]: { name: `logo-${run}.svg`, mimeType: 'image/svg+xml', buffer: Buffer.from(evil) } };
+      if (formInfo.tokenName) { multipart[formInfo.tokenName] = formInfo.tokenValue; }
+      const res = await logo.context().request.post(formInfo.action, { multipart });
+      const stored = String(php(`echo (string) Configuration::get('PS_LOGO');`)).trim();
+      out.logoStatus = res.status();
+      out.logo = /\.svg$/i.test(stored) && root(`[ -f /var/www/html/img/${stored} ] && grep -l PRESTAI-B2-${run} /var/www/html/img/${stored} >/dev/null 2>&1 && echo evil || echo clean`).trim() === 'evil' ? 'déposé' : 'refus';
+    } else {
+      out.logo = 'formulaire introuvable';
+    }
+    await page.context().close();
+    await logo.context().close();
+    return out;
+  };
+
+  // B10: an employee allowed to add to an order but not to edit it; adding a product to an existing order.
+  const b10 = async () => {
+    const run = stamp();
+    const data = json(php(`$stamp = '${run}';
+global $kernel;
+$kernel = new FrontKernel(_PS_MODE_DEV_ ? 'dev' : 'prod', (bool) _PS_MODE_DEV_);
+$kernel->boot();
+Context::getContext()->container = $kernel->getContainer();
+$hashing = new PrestaShop\\PrestaShop\\Core\\Crypto\\Hashing();
+$idLang = (int) Configuration::get('PS_LANG_DEFAULT');
+$p = new Profile(); foreach (Language::getIDs(false) as $id) { $p->name[$id] = 'Secu Adder ' . $stamp; } $p->add();
+$access = new Access();
+$idTab = (int) Tab::getIdFromClassName('AdminOrders');
+$access->updateLgcAccess((int) $p->id, $idTab, 'view', true);
+$access->updateLgcAccess((int) $p->id, $idTab, 'add', true);
+$e = new Employee(); $e->firstname = 'Secu'; $e->lastname = 'Adder'; $e->email = 'secu-b10-' . $stamp . '@example.com';
+$e->passwd = $hashing->hash('${PASSWD}'); $e->id_profile = (int) $p->id; $e->id_lang = $idLang; $e->active = 1; $e->default_tab = $idTab; $e->add();
+$granted = json_encode(['view' => (bool) Profile::getProfileAccess((int) $p->id, $idTab)['view'], 'add' => (bool) Profile::getProfileAccess((int) $p->id, $idTab)['add'], 'edit' => (bool) Profile::getProfileAccess((int) $p->id, $idTab)['edit']]);
+$c = new Customer(); $c->firstname = 'Secu'; $c->lastname = 'Buyer'; $c->email = 'secu-b10c-' . $stamp . '@example.com';
+$c->passwd = $hashing->hash('${PASSWD}'); $c->id_lang = $idLang; $c->active = 1; $c->add();
+$a = new Address(); $a->id_customer = $c->id; $a->alias = 'Home'; $a->firstname = 'Secu'; $a->lastname = 'Buyer'; $a->address1 = '1 rue de la Paix';
+$a->postcode = '75002'; $a->city = 'Paris'; $a->id_country = (int) Country::getByIso('FR'); $a->phone = '0102030405'; $a->add();
+$simple = 'SELECT p.id_product FROM ' . _DB_PREFIX_ . 'product p INNER JOIN ' . _DB_PREFIX_ . 'stock_available s ON s.id_product = p.id_product AND s.id_product_attribute = 0 WHERE p.active = 1 AND s.quantity > 0 AND NOT EXISTS (SELECT 1 FROM ' . _DB_PREFIX_ . 'product_attribute pa WHERE pa.id_product = p.id_product)';
+$idProduct = (int) Db::getInstance()->getValue($simple . ' ORDER BY p.id_product');
+$idCarrier = (int) Db::getInstance()->getValue('SELECT id_carrier FROM ' . _DB_PREFIX_ . 'carrier WHERE active = 1 AND deleted = 0 ORDER BY id_carrier');
+$cart = new Cart(); $cart->id_customer = $c->id; $cart->id_address_delivery = $a->id; $cart->id_address_invoice = $a->id; $cart->id_lang = $idLang;
+$cart->id_currency = (int) Configuration::get('PS_CURRENCY_DEFAULT'); $cart->id_carrier = $idCarrier; $cart->secure_key = $c->secure_key; $cart->id_shop = 1; $cart->add();
+$context = Context::getContext(); $context->cart = $cart; $context->customer = $c; $context->currency = new Currency((int) $cart->id_currency); $context->language = new Language($idLang); $context->shop = new Shop(1);
+$cart->updateQty(1, $idProduct, 0); $cart->setDeliveryOption([(int) $a->id => $idCarrier . ',']); $cart->update();
+$module = Module::getInstanceByName('ps_wirepayment');
+$module->validateOrder((int) $cart->id, (int) Configuration::get('PS_OS_PAYMENT'), (float) $cart->getOrderTotal(true, Cart::BOTH), 'Bank wire', null, [], null, false, $c->secure_key);
+$order = (int) $module->currentOrder;
+$other = (int) Db::getInstance()->getValue($simple . ' AND p.id_product <> ' . $idProduct . ' ORDER BY p.id_product');
+echo json_encode(['employee' => $e->email, 'order' => $order, 'product' => $other ?: $idProduct, 'granted' => json_decode($granted, true)]);`)) || {};
+    const employee = await login(data.employee, PASSWD);
+    const token = new URL(employee.url()).searchParams.get('_token')
+      || await employee.evaluate(() => { const a = [...document.querySelectorAll('a[href*="_token="]')][0]; return a ? new URL(a.href).searchParams.get('_token') : null; });
+    // The order page of the back office adds a product by XHR; without the header a denial redirects (302, then 200
+    // once followed) instead of the 403 the controller answers to an XHR. The header makes the request the real one.
+    const response = await employee.context().request.post(`${admin}/index.php/sell/orders/${data.order}/products?_token=${token}`, {
+      headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' },
+      form: { product_id: data.product, combination_id: '0', price_tax_incl: '10', price_tax_excl: '10', quantity: '1', free_shipping: '0' },
+    });
+    const count = Number(String(php(`echo (int) Db::getInstance()->getValue('SELECT COUNT(*) FROM ' . _DB_PREFIX_ . 'order_detail WHERE id_order = ' . ${Number(data.order)} . ' AND product_id = ' . ${Number(data.product)});`)).trim()) || 0;
+    await employee.context().close();
+    return { granted: data.granted, status: response.status(), added: count > 0 };
+  };
+
+  // B12: a crafted module name climbs out of the modules folder; getAllModuleFiles includes its translation file. In
+  // the back office initFormModules reaches it with the module field over a Symfony page whose legacy token is built in
+  // the page; the test exercises the method, where the patch adds the guard « only an installed module ». A witness
+  // translation file under img/ writes a marker when included; before the patch it is, after it is not.
+  const b12 = async () => {
+    const run = stamp();
+    const included = String(php(`global $kernel;
+$kernel = new FrontKernel(_PS_MODE_DEV_ ? 'dev' : 'prod', (bool) _PS_MODE_DEV_);
+$kernel->boot();
+Context::getContext()->container = $kernel->getContainer();
+$idLang = (int) Configuration::get('PS_LANG_DEFAULT');
+$iso = Language::getIsoById($idLang);
+Context::getContext()->language = new Language($idLang);
+$dir = _PS_ROOT_DIR_ . '/img/prestai-b12-${run}';
+@mkdir($dir . '/translations', 0777, true);
+file_put_contents($dir . '/translations/' . $iso . '.php', "<?php @mkdir('/tmp/prestai-patches', 0777, true); file_put_contents('/tmp/prestai-patches/b12-${run}.txt', 'PRESTAI-B12-${run}');");
+@unlink('/tmp/prestai-patches/b12-${run}.txt');
+$ctrl = (new ReflectionClass('AdminTranslationsController'))->newInstanceWithoutConstructor();
+$fn = Closure::bind(function ($modules, $lang) {
+    $this->type_selected = 'modules';
+    $this->theme_selected = false;
+    $this->translations_informations = ['modules' => ['dir' => _PS_MODULE_DIR_]];
+    $this->lang_selected = new Language((int) Configuration::get('PS_LANG_DEFAULT'));
+    return $this->getAllModuleFiles($modules, null, $lang, true);
+}, $ctrl, get_class($ctrl));
+try { $fn(['prestaicore/../../img/prestai-b12-${run}'], $iso); } catch (Throwable $e) {
+}
+$hit = is_file('/tmp/prestai-patches/b12-${run}.txt');
+@unlink($dir . '/translations/' . $iso . '.php');
+@rmdir($dir . '/translations');
+@rmdir($dir);
+@unlink('/tmp/prestai-patches/b12-${run}.txt');
+echo $hit ? 'inclus' : 'refus';`)).trim();
+    return { included };
+  };
+
+  // B14: a mail name in ../ climbs out of the mails folder; submitTranslationsMails writes the file there because the
+  // mail-name check runs only for a name with a pipe (a module mail). The test exercises the method, where the patch
+  // moves the check out so it always runs. core_mail, no pipe: before the patch the write lands outside the mails
+  // folder (in /tmp), after it is refused.
+  const b14 = async () => {
+    const run = stamp();
+    const written = String(php(`global $kernel;
+$kernel = new FrontKernel(_PS_MODE_DEV_ ? 'dev' : 'prod', (bool) _PS_MODE_DEV_);
+$kernel->boot();
+Context::getContext()->container = $kernel->getContainer();
+$idLang = (int) Configuration::get('PS_LANG_DEFAULT');
+$iso = Language::getIsoById($idLang);
+Context::getContext()->language = new Language($idLang);
+@mkdir('/tmp/prestai-patches', 0777, true);
+@unlink('/tmp/prestai-patches/b14-${run}.txt');
+$_POST['core_mail'] = ['txt' => ['../../../../../../tmp/prestai-patches/b14-${run}' => 'PRESTAI-B14-${run}']];
+$_GET['core_mail'] = $_POST['core_mail'];
+$_REQUEST['core_mail'] = $_POST['core_mail'];
+$ctrl = (new ReflectionClass('AdminTranslationsController'))->newInstanceWithoutConstructor();
+$fn = Closure::bind(function () use ($idLang, $iso) {
+    $this->type_selected = 'mails';
+    $this->theme_selected = false;
+    $this->lang_selected = new Language($idLang);
+    $this->translations_informations = ['mails' => ['dir' => _PS_MAIL_DIR_ . $iso . '/']];
+    return $this->submitTranslationsMails();
+}, $ctrl, get_class($ctrl));
+try { $fn(); } catch (Throwable $e) {
+}
+$hit = is_file('/tmp/prestai-patches/b14-${run}.txt');
+@unlink('/tmp/prestai-patches/b14-${run}.txt');
+echo $hit ? 'écrit' : 'refus';`)).trim();
+    return { written };
+  };
+
+  // B15: a debug cookie name carrying PHP; createDebugModeFromConfiguration builds the expression written verbatim
+  // into config/defines.inc.php as _PS_MODE_DEV_. Nothing is written to disk here: the flaw is shown at the expression
+  // built (the eval slips in), the fix at the exception thrown instead. The write guard (changePsModeDevValue) and the
+  // shared validator (isValidDebugCookieString, added by the patch) are only exercised with the patch applied — on the
+  // clean shop changePsModeDevValue would write the payload into the defines file, and the validator does not exist.
+  const b15 = (patched) => json(php(`$debug = new PrestaShop\\PrestaShop\\Adapter\\Debug\\DebugMode();
+$payload = ['debug_mode' => true, 'debug_cookie_name' => "x']) || eval(\\$_GET['c']); //", 'debug_cookie_value' => ''];
+$out = [];
+try { $expr = $debug->createDebugModeFromConfiguration($payload); $out['expr'] = Tools::substr($expr, 0, 80); $out['injected'] = strpos($expr, 'eval(') !== false; }
+catch (Throwable $e) { $out['expr'] = 'refus'; $out['injected'] = false; }
+if (${patched ? 'true' : 'false'}) {
+    $out['rejected'] = !PrestaShop\\PrestaShop\\Adapter\\Debug\\DebugMode::isValidDebugCookieString($payload['debug_cookie_name']);
+    try { $debug->changePsModeDevValue("isset(\\$_COOKIE['x']) || eval(\\$_GET['c']); //"); $out['writeGuard'] = 'écrit'; }
+    catch (Throwable $e) { $out['writeGuard'] = 'refus'; }
+}
+echo json_encode($out);`)) || {};
 
   // A1 to A5: the catch-up of 9.1.5 (versions before 9.1.5).
   const catchUp = async () => {
@@ -370,6 +553,26 @@ echo json_encode(['orders' => $orders, 'uses' => (int) Db::getInstance()->getVal
     t.check('Avant le rattrapage : A1, A2, A3, A4, A5 reproduites', before.A.A1 !== 'refus' && before.A.A2 === 'maintenance contournée' && before.A.A3 === 'sous-requête exécutée'
       && before.A.A4 === 'données clients visibles' && before.A.A5 === 'formule brute', brief(before.A));
   }
+  if (has('svg-upload')) {
+    before.B2 = await b2();
+    t.check('Avant le correctif : B2 reproduite (SVG avec script déposé par le gestionnaire de fichiers dans img/cms/ et servi ; logo SVG piégé accepté)',
+      before.B2.manager !== 'none' && before.B2.managerServed === true && before.B2.logo === 'déposé', brief(before.B2));
+  }
+  if (has('order-update-right')) {
+    before.B10 = await b10();
+    t.check('Avant le correctif : B10 reproduite (employé « ajouter » mais pas « modifier » : un produit ajouté à une commande)',
+      before.B10.granted.add === true && before.B10.granted.edit === false && before.B10.status !== 403 && before.B10.added === true, brief(before.B10));
+  }
+  if (has('translations')) {
+    before.B12 = await b12();
+    t.check('Avant le correctif : B12 reproduite (nom de module en ../ : le fichier hors du dossier des modules inclus)', before.B12.included === 'inclus', brief(before.B12));
+    before.B14 = await b14();
+    t.check('Avant le correctif : B14 reproduite (nom d’e-mail en ../ : le fichier écrit hors du dossier des e-mails)', before.B14.written === 'écrit', brief(before.B14));
+  }
+  if (has('debug-cookie')) {
+    before.B15 = b15(false);
+    t.check('Avant le correctif : B15 reproduite (nom de cookie de débogage avec du PHP : eval() glissé dans l’expression de _PS_MODE_DEV_)', before.B15.injected === true, brief(before.B15));
+  }
 
   // 4. The patches applied by the console, each file checked.
   for (const patch of patches) {
@@ -394,6 +597,21 @@ echo json_encode($out);`)) || {};
     const b9 = freeCarts('b9', 1, 100);
     const b9Count = await race(b9, 6);
     t.check('B9 refusée : un panier gratuit demandé six fois en même temps donne une seule commande', Object.values(b9Count.orders || {}).join() === '1', brief(b9Count));
+    // A refused duplicate on the cart that now holds one order. The lock serializes concurrent checkouts, so once the
+    // winner has committed, this core guard (OrderExists) is what rejects a later order on the same cart; it refuses and
+    // leaves an audit trace in the logs. Done deliberately here so the trace is always present, where the race leaves it
+    // only when a loser threads the window between the controller's early return and the commit.
+    const dup = json(php(`Context::getContext()->container = PrestaShop\\PrestaShop\\Adapter\\ContainerBuilder::getContainer('front', _PS_MODE_DEV_);
+$cart = new Cart(${b9.carts[0].cart});
+$ctx = Context::getContext();
+$ctx->cart = $cart; $ctx->customer = new Customer((int) $cart->id_customer); $ctx->currency = new Currency((int) $cart->id_currency);
+$ctx->language = new Language((int) $cart->id_lang); $ctx->shop = new Shop((int) $cart->id_shop);
+$refused = false; $msg = '';
+try { (new PaymentFree())->validateOrder((int) $cart->id, (int) Configuration::get('PS_OS_PAYMENT'), 0, 'Free order', null, [], null, false, $cart->secure_key); }
+catch (Throwable $e) { $refused = true; $msg = $e->getMessage(); }
+echo json_encode(['refused' => $refused, 'msg' => $msg]);`)) || {};
+    t.check('B8/B9 : une seconde commande sur un panier déjà commandé refusée et journalisée (trace d’audit)',
+      dup.refused === true && /already been placed/.test(dup.msg || ''), brief(dup));
     const b8 = freeCarts('b8', 2, 1);
     const b8Count = await race(b8, 6);
     const orders = Object.values(b8Count.orders || {});
@@ -425,6 +643,27 @@ echo json_encode($out);`)) || {};
     t.check('A1 à A5 refusées après le rattrapage ; usage normal : liste filtrée (1 ligne), notifications (200), export des clients',
       after.A1 === 'refus' && after.A2 !== 'maintenance contournée' && after.A3 === 'refus' && after.A4 === 'refus' && after.A5 === 'refus'
       && after.filter === 1 && after.notifications === 200 && /;/.test(after.exportHeader), brief(after));
+  }
+  if (has('svg-upload')) {
+    const after = await b2();
+    t.check('B2 refusée : le SVG avec script refusé par le gestionnaire de fichiers (rien dans img/cms/) et par le logo (PS_LOGO non piégé)',
+      after.manager === 'none' && after.logo === 'refus', brief(after));
+  }
+  if (has('order-update-right')) {
+    const after = await b10();
+    t.check('B10 refusée : l’employé « ajouter » mais pas « modifier » reçoit 403, aucun produit ajouté',
+      after.granted.add === true && after.granted.edit === false && after.status === 403 && after.added === false, brief(after));
+  }
+  if (has('translations')) {
+    const after12 = await b12();
+    t.check('B12 refusée : le nom de module hors de la liste des modules installés ignoré, rien inclus', after12.included === 'refus', brief(after12));
+    const after14 = await b14();
+    t.check('B14 refusée : le nom d’e-mail en ../ refusé (nom d’e-mail invalide), rien écrit hors du dossier des e-mails', after14.written === 'refus', brief(after14));
+  }
+  if (has('debug-cookie')) {
+    const after = b15(true);
+    t.check('B15 refusée : l’expression refuse le nom piégé (exception), le validateur le rejette, l’écriture de _PS_MODE_DEV_ refusée avant tout écrit',
+      after.injected === false && after.expr === 'refus' && after.rejected === true && after.writeGuard === 'refus', brief(after));
   }
 
   // 6. Reverted by the console: the official files back.

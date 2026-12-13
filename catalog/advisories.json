@@ -36,8 +36,9 @@
    },
    "from": "9.0.0",
    "fixed_in": "9.2.1",
-   "way": "none",
-   "lot": 2
+   "way": "patch",
+   "lot": 2,
+   "patch": "svg-upload"
   },
   {
    "id": "B3",
@@ -155,8 +156,9 @@
    },
    "from": "9.0.0",
    "fixed_in": "9.2.1",
-   "way": "none",
-   "lot": 2
+   "way": "patch",
+   "lot": 2,
+   "patch": "order-update-right"
   },
   {
    "id": "B11",
@@ -169,8 +171,7 @@
    },
    "from": "9.0.0",
    "fixed_in": "9.2.1",
-   "way": "none",
-   "lot": 2
+   "way": "none"
   },
   {
    "id": "B12",
@@ -183,8 +184,9 @@
    },
    "from": "9.0.0",
    "fixed_in": "9.2.1",
-   "way": "none",
-   "lot": 2
+   "way": "patch",
+   "lot": 2,
+   "patch": "translations"
   },
   {
    "id": "B13",
@@ -197,8 +199,7 @@
    },
    "from": "9.0.0",
    "fixed_in": "9.2.1",
-   "way": "none",
-   "lot": 2
+   "way": "none"
   },
   {
    "id": "B14",
@@ -211,8 +212,9 @@
    },
    "from": "9.0.0",
    "fixed_in": "9.2.1",
-   "way": "none",
-   "lot": 2
+   "way": "patch",
+   "lot": 2,
+   "patch": "translations"
   },
   {
    "id": "B15",
@@ -225,8 +227,9 @@
    },
    "from": "9.0.0",
    "fixed_in": "9.2.1",
-   "way": "none",
-   "lot": 2
+   "way": "patch",
+   "lot": 2,
+   "patch": "debug-cookie"
   },
   {
    "id": "B16",

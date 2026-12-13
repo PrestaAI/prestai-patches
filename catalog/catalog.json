@@ -1,7 +1,7 @@
 {
  "format": 1,
- "number": 1,
- "date": "2026-11-23T08:00:00Z",
+ "number": 2,
+ "date": "2026-12-13T11:15:00Z",
  "branches": {
   "9.1": {
    "supported": false,
@@ -39,8 +39,9 @@
    },
    "from": "9.0.0",
    "fixed_in": "9.2.1",
-   "way": "none",
-   "lot": 2
+   "way": "patch",
+   "lot": 2,
+   "patch": "svg-upload"
   },
   {
    "id": "B3",
@@ -158,8 +159,9 @@
    },
    "from": "9.0.0",
    "fixed_in": "9.2.1",
-   "way": "none",
-   "lot": 2
+   "way": "patch",
+   "lot": 2,
+   "patch": "order-update-right"
   },
   {
    "id": "B11",
@@ -172,8 +174,7 @@
    },
    "from": "9.0.0",
    "fixed_in": "9.2.1",
-   "way": "none",
-   "lot": 2
+   "way": "none"
   },
   {
    "id": "B12",
@@ -186,8 +187,9 @@
    },
    "from": "9.0.0",
    "fixed_in": "9.2.1",
-   "way": "none",
-   "lot": 2
+   "way": "patch",
+   "lot": 2,
+   "patch": "translations"
   },
   {
    "id": "B13",
@@ -200,8 +202,7 @@
    },
    "from": "9.0.0",
    "fixed_in": "9.2.1",
-   "way": "none",
-   "lot": 2
+   "way": "none"
   },
   {
    "id": "B14",
@@ -214,8 +215,9 @@
    },
    "from": "9.0.0",
    "fixed_in": "9.2.1",
-   "way": "none",
-   "lot": 2
+   "way": "patch",
+   "lot": 2,
+   "patch": "translations"
   },
   {
    "id": "B15",
@@ -228,8 +230,9 @@
    },
    "from": "9.0.0",
    "fixed_in": "9.2.1",
-   "way": "none",
-   "lot": 2
+   "way": "patch",
+   "lot": 2,
+   "patch": "debug-cookie"
   },
   {
    "id": "B16",
@@ -639,6 +642,113 @@
       "before": "51418952d9f7b481346cf7bea211c5a318a1cfbeccec6072e785a59ad6ed694b",
       "after": "44750bea4a903b359516e14c964902c4ff219161cbc8505788b5dbb024307533",
       "size": 7466
+     }
+    ]
+   }
+  },
+  "svg-upload": {
+   "advisories": [
+    "B2"
+   ],
+   "symfony_cache": false,
+   "versions": {
+    "9.1.5": [
+     {
+      "path": "classes/Validate.php",
+      "before": "bc5ad86ef50fdc39433f71c56ba06a8e1ddcea5df6a3a5dfd721331887b5b79f",
+      "after": "8ce06010ab6f10e0692ffc1bbb1edef40a34471e291f50024332a8cff6903e0a",
+      "size": 48323
+     },
+     {
+      "path": "img/.htaccess",
+      "before": "8c2ab143983ce9b084c3f92f9194428b62189784d9fe249038cac5b963a5385c",
+      "after": "cd0094ead26e84744cd508d84b5753b5c9db1735b030e3ab54c329d68bc0ec6b",
+      "size": 795
+     },
+     {
+      "path": "src/Core/Shop/LogoUploader.php",
+      "before": "a025763b8bb7ae681379ecc0e809b2933936a5e9bbe238ae3784553e688e9878",
+      "after": "e68d6d0de37f2c57c9c336b696676c17edd1170d6100705bdbc1e1ee5421b9e4",
+      "size": 9950
+     },
+     {
+      "path": "{admin}/filemanager/upload.php",
+      "before": "e34541bba268f67040a7fd6af0bd9690b07c90a92f64063287306bd36c05a8f5",
+      "after": "e980cddcb14a9d30533320075dbe423a2b6a43b397a82c6f17433fe125dea1ec",
+      "size": 7230
+     }
+    ]
+   }
+  },
+  "order-update-right": {
+   "advisories": [
+    "B10"
+   ],
+   "symfony_cache": false,
+   "versions": {
+    "9.1.5": [
+     {
+      "path": "src/PrestaShopBundle/Controller/Admin/Sell/Order/OrderController.php",
+      "before": "97aa07cd26679c0cdf123f5e4a218849c3dc5e0702f9d30d642f7c3610cb85b2",
+      "after": "9cb25396c3860040f0830b9a0c62da49f82706759900ae566113998701bb85fa",
+      "size": 103064
+     }
+    ]
+   }
+  },
+  "translations": {
+   "advisories": [
+    "B12",
+    "B14"
+   ],
+   "symfony_cache": false,
+   "versions": {
+    "9.1.5": [
+     {
+      "path": "controllers/admin/AdminImportController.php",
+      "before": "a1dc6376aef943a76997c6778afdcb2556f5b074e75196af5d48bf31cf878b6f",
+      "after": "0a0294415369856995719b1c026c9b1f5c9a847c3b09b95e602ffa41688f55da",
+      "size": 207873
+     },
+     {
+      "path": "controllers/admin/AdminTranslationsController.php",
+      "before": "a5f4bb6318853219f1a92fa1db9a1769f82b70f1c7fd8fde4f1715b7b44ea36b",
+      "after": "96b226f087d65fb7bd3391fd2400539c896702fc707c53f92cc14d365edee8b8",
+      "size": 139095
+     },
+     {
+      "path": "src/Core/Import/File/FileUploader.php",
+      "before": "d85f8bebfd2be32ad2bab712ab406794e38ce1b41b726c15f2fe3799ea9f6bce",
+      "after": "a77697b6f204090d4c1e2e8eb3823a74eb47d69c27d8fab31ed85ca63607288f",
+      "size": 4371
+     },
+     {
+      "path": "src/Core/Security/PharDetector.php",
+      "before": "absent",
+      "after": "dd0dce8050dd0c0a31cc914ca576ff4a783c289f8680a2a1b303b4398c7c0e83",
+      "size": 1535
+     }
+    ]
+   }
+  },
+  "debug-cookie": {
+   "advisories": [
+    "B15"
+   ],
+   "symfony_cache": false,
+   "versions": {
+    "9.1.5": [
+     {
+      "path": "src/Adapter/Debug/DebugMode.php",
+      "before": "c1c7b77e45d0b04eac4b6921341af9cb58647a173992f7370e287b29c406e240",
+      "after": "9ef75c52100c0b3a6b166b59914b31d6dd07b7c946a2b18b97b574fcd42e3982",
+      "size": 8858
+     },
+     {
+      "path": "src/Adapter/Debug/DebugModeConfiguration.php",
+      "before": "e1009a9a9794eb5f98b1908225720c536bf85c5c241e449e285545cfafec910c",
+      "after": "fef958934db1a949829242e3d6ceeb04fada3ba3da182919af20936db1c0c5f1",
+      "size": 8381
      }
     ]
    }
