@@ -18,9 +18,9 @@ version 9.1.5) :
 | `translations` | B12 (GHSA-fxq4-2mc8-99pr, 7,2), B14 (GHSA-5p6p-mx64-96jf, 7,2) | 4 | 4085f8e et 75e0d81, de 9.2.1 ; crée `src/Core/Security/PharDetector.php` |
 | `debug-cookie` | B15 (GHSA-95f5-jc9c-gg3q, 7,2) | 2 | fc99e3a, de 9.2.1 |
 
-Sans correctif, lot 2 : B11 (GHSA-7q68-ch46-pxmc, 7,2) et B13 (GHSA-95w6-v2wq-cv8w, 7,2), l'import d'un thème ou d'un
-module écrivant hors de son dossier — une parade (droit d'importer réservé, archive d'une source sûre) en attendant un
-correctif de fichier propre.
+Sans correctif de fichier : B11 (GHSA-7q68-ch46-pxmc, 7,2) et B13 (GHSA-95w6-v2wq-cv8w, 7,2), l'import d'un thème ou
+d'un module écrivant hors de son dossier — corrigés par la montée de PrestaShop en 9.2.1 (à prévoir). Parade d'ici là :
+l'import de thèmes et de modules réservé aux super administrateurs, jamais « depuis le web ».
 
 Onze fichiers pour 9.1.5, tous différents ; chacun vérifié contre l'empreinte du fichier officiel avant d'être
 remplacé. `translations` crée un fichier (`PharDetector.php`), supprimé par son retour arrière.

@@ -1,11 +1,12 @@
-// upgrade.cjs: the patches of the catalog across an upgrade of PrestaShop by its update assistant (bin/upgrade of
-// prestai-ci 1.19.0), as on a shop that stays on 9.1.x then moves on.
+// upgrade.cjs: the patches of the catalog across an upgrade of PrestaShop by its update assistant (bin/upgrade), as on
+// a shop that stays on 9.1.x then moves on.
 // - UPGRADE_STEP unset (run.sh, on the oldest version of the catalog, the shop kept: KEEP=1): the catalog accepted by
 //   Core (signed: PATCHES_SIGNED=1, else a key made here), every patch of the version applied by the console;
-// - UPGRADE_STEP=after (after bin/upgrade <version>): the state read by the console (status reconciles), then for
-//   each patch applied before the upgrade: « integrated » when the new version fixes all its advisories (its backup
-//   removed, its files left as the assistant wrote them), else « overwritten » and to apply again, then applied again
-//   with the files of the new version. The assistant put back the official files: none is modified.
+// - UPGRADE_STEP=after (after bin/upgrade <version>): the state read by the console (status reconciles), then for each
+//   patch applied before the upgrade: « integrated » when the new version fixes all its advisories (its backup removed,
+//   its files left as the assistant wrote them), else « overwritten » and to apply again. Then the patches of the new
+//   version — the overwritten ones and those new at this version — applied with the files of the new version, and the
+//   advisories the version fixes all « integrated ». The assistant put back the official files: none is modified.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -93,12 +94,20 @@ echo json_encode(PrestaiCoreSecurityCatalog::accept($json, $signature, ['ci00000
   t.check(`Écrasés par la montée (fichiers officiels de ${version} remis) : ${overwritten.join(', ') || 'aucun'} ; aucun fichier « modifié »`,
     overwritten.every((key) => s.patches[key].journal === 'overwritten' && (s.patches[key].status === 'to_apply' || s.patches[key].status === 'none')) && modified.length === 0,
     brief({ overwritten: overwritten.map((key) => [key, s.patches[key]]), modified }));
-  const again = overwritten.filter((key) => catalog.patches[key].versions[version]);
+  const toApply = Object.keys(catalog.patches).filter((key) => catalog.patches[key].versions[version] && s.patches[key].status !== 'applied');
+  const fresh = toApply.filter((key) => !applied.includes(key));
   files();
-  const results = apply(again);
+  const results = apply(toApply);
   const after = state();
-  t.check(`De nouveau appliqués avec les fichiers de ${version} : ${again.join(', ') || 'aucun'}`, results.every((r) => r.ok) && again.every((key) => after.patches[key].status === 'applied'),
-    brief({ results, patches: again.map((key) => [key, after.patches[key]]) }));
+  t.check(`Correctifs de la version appliqués avec les fichiers de ${version}${fresh.length ? ` (nouveaux : ${fresh.join(', ')})` : ''} : ${toApply.join(', ') || 'aucun'}`,
+    results.every((r) => r.ok) && toApply.every((key) => after.patches[key].status === 'applied'),
+    brief({ results, patches: toApply.map((key) => [key, after.patches[key]]) }));
+  const corrected = Object.keys(after.advisories || {}).filter((id) => {
+    const advisory = catalog.advisories.find((a) => a.id === id);
+    return advisory && advisory.way === 'patch' && advisory.fixed_in && cmp(version, advisory.fixed_in) >= 0;
+  });
+  t.check(`Avis corrigés en ${version} tous « intégrés » : ${corrected.join(', ') || 'aucun'}`,
+    corrected.every((id) => after.advisories[id] === 'integrated'), brief(corrected.map((id) => [id, after.advisories[id]])));
   const open = Object.entries(after.advisories || {}).filter(([id, st]) => {
     const advisory = catalog.advisories.find((a) => a.id === id);
     return advisory && advisory.way === 'patch' && st === 'to_apply';
