@@ -14,9 +14,10 @@ from a clone of PrestaShop given with --prestashop <dir> (git show <version>:<pa
 is « absent » (created by the patch, removed by its revert).
 
 Refused, as PrestAI Core would refuse them, so that a catalog is never published that Core would not read: a path
-outside classes/, controllers/, src/, {admin}/ or img/.htaccess, under modules/, themes/, override/, config/, app/,
-vendor/, install/, var/, upload/ or download/, with .. or an absolute path; a file identical to the official one; an
-advisory or a patch that names something unknown. Nothing is signed here: the signature is made on the PC of the
+outside classes/, controllers/, src/ and {admin}/ that is not one of the files allowed by name (img/.htaccess;
+app/config/admin/security.yml and app/config/admin-api/services.yml, from Core 2.36.0), anything else under modules/,
+themes/, override/, config/, app/, vendor/, install/, var/, upload/ or download/, with .. or an absolute path; a file
+identical to the official one; an advisory or a patch that names something unknown. Nothing is signed here: the signature is made on the PC of the
 publisher (README).
 """
 import argparse
@@ -34,7 +35,9 @@ CATALOG = os.path.join(ROOT, 'catalog', 'catalog.json')
 FORMAT = 1
 # The same rules as PrestaiCoreSecurityPatcher::resolve() and PrestaiCoreSecurityCatalog::validate() of Core.
 ALLOWED_DIRS = ('classes/', 'controllers/', 'src/', '{admin}/')
-ALLOWED_FILES = ('img/.htaccess',)
+# The files allowed by name, even under a forbidden folder; the two of app/ from Core 2.36.0 (Core 2.35.0 and before
+# refuse them: the patch is then « refused » there, the rest of the catalog read).
+ALLOWED_FILES = ('img/.htaccess', 'app/config/admin/security.yml', 'app/config/admin-api/services.yml')
 FORBIDDEN_DIRS = ('modules/', 'themes/', 'override/', 'config/', 'app/', 'vendor/', 'install/', 'var/', 'upload/', 'download/')
 GHSA = re.compile(r'^GHSA(-[23456789cfghjmpqrvwx]{4}){3}$')
 VERSION = re.compile(r'^\d+\.\d+\.\d+(\.\d+)?$')
@@ -59,7 +62,7 @@ def check_path(path):
     if not path.startswith('{admin}/'):
         if '{' in path or '}' in path:
             fail('%s: characters' % path)
-        if path.startswith(FORBIDDEN_DIRS):
+        if path not in ALLOWED_FILES and path.startswith(FORBIDDEN_DIRS):
             fail('%s: forbidden folder' % path)
         if path not in ALLOWED_FILES and not path.startswith(ALLOWED_DIRS):
             fail('%s: not in the folders a patch may change' % path)

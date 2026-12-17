@@ -1,5 +1,35 @@
 # Catalogues publiés
 
+## catalog-0003
+
+Troisième catalogue : il reprend le deuxième et ajoute le correctif critique de PrestaShop 9.2.2 (avis D1, lot 3) pour
+les boutiques encore en 9.1.4, 9.1.5 ou 9.2.1. Numéro 3. Branche 9.2 : dernière version 9.2.2. Le correctif
+`debug-tools` touche deux fichiers de `app/` : son application demande **PrestAI Core 2.36.0 ou plus** ; avec un Core
+plus ancien, il est « refusé » sur sa page et le reste du catalogue est lu comme avant.
+
+| Correctif | Avis | 9.1.4 | 9.1.5 | 9.2.1 | Source dans PrestaShop |
+|---|---|---|---|---|---|
+| `debug-tools` | D1 | 3 fichiers | 3 | 3 | 8839254 (« Harden debug tools access »), de 9.2.2 ; vide le cache Symfony |
+
+D1, « Mode débogage : profileur Symfony lisible sans connexion » (libellé provisoire, en attendant l'avis de
+PrestaShop) : en mode débogage, le profileur Symfony et sa barre (`_profiler`, `_wdt`) s'ouvraient sans connexion, sur
+le back-office (pare-feu `dev` sans sécurité, `app/config/admin/security.yml`) et sur l'API d'administration (routes
+laissées passer par `SSLMiddlewareListener`). Un profil garde la requête entière, jusqu'au mot de passe tapé à la
+connexion au back-office. Exposé seulement quand le mode débogage est actif ; de 9.0.0 à 9.2.1, corrigé en 9.2.2.
+
+Après le correctif, comme en 9.2.2 : le back-office renvoie le profileur vers la connexion (un employé connecté
+l'ouvre toujours) ; l'API d'administration répond 403 à `_wdt`, `_profiler` et `_preview_error` et n'enregistre plus
+de profil, sauf en mode débogage avec `PS_ADMIN_API_FORCE_DEBUG_SECURED` à 0, réglage de développement ; la
+documentation de l'API (`api_doc`) n'est plus exemptée du HTTPS. Non repris : la barre de débogage réservée aux
+employés (`DebugToolbarListener`), les routes de test, l'aide du réglage et les tests. 9.2.1 : les trois fichiers de
+9.2.2. 9.1.4 et 9.1.5 : `security.yml` et `SSLMiddlewareListener.php` de 9.2.2, `app/config/admin-api/services.yml`
+fusionné (les deux mêmes lignes, sans conflit). 9.0.x et 9.2.0 : l'avis est signalé, sans correctif de fichier.
+
+Hors catalogue : Smarty 4.5.7 → 4.6.1, aussi dans 9.2.2, vient avec la montée de version.
+
+Neuf fichiers de plus (quatre différents), chacun vérifié contre l'empreinte du fichier officiel avant d'être
+remplacé ; aucun fichier créé.
+
 ## catalog-0002
 
 Deuxième catalogue : il reprend le premier et ajoute quatre correctifs de fichiers du back-office (cinq avis : B2, B10,

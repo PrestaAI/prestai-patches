@@ -6,12 +6,13 @@
 // - on the clean shop, every patch of this version « to apply » (every file the official one, the new ones absent),
 //   every advisory fixed in this version « integrated »;
 // - before the patches, the flaws seen: B17 (a customization file with the order reference alone), B18 (the reset
-//   token computed from the time and the secure key), A1 to A5 when the version has the catch-up;
+//   token computed from the time and the secure key), A1 to A5 when the version has the catch-up, D1 (in debug mode,
+//   the profiler of Symfony read with no login, on the back office and on the Admin API);
 // - the patches applied by the console (--confirm=OUI, --files), each file checked against the catalog;
 // - after: B8 (two orders at once, one voucher of one use: used once), B9 (a free cart asked six times at once: one
-//   order), B17, B18, A1 to A5 refused; normal use (an order paid by bank wire, a free order with a voucher, the list
-//   of the cart rules filtered, the notifications, the export of the customers);
-// - reverted by the console: every file back to the official one, the new ones removed, B17 seen again.
+//   order), B17, B18, A1 to A5, D1 refused; normal use (an order paid by bank wire, a free order with a voucher, the list
+//   of the cart rules filtered, the notifications, the export of the customers, the profiler for a logged-in employee);
+// - reverted by the console: every file back to the official one, the new ones removed, B17 and D1 seen again.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -476,6 +477,32 @@ echo json_encode(['copied' => (bool) $ok]);`)) || {};
     return out;
   };
 
+  // D1: the profiler of Symfony in debug mode (the shop of the test runs with PS_DEV_MODE=1). A login to the back office
+  // with a wrong password carrying a marker; the profile of that request and its toolbar (_wdt) asked with no cookie,
+  // then the profile and the toolbar of a request to the Admin API asked from the Admin API itself.
+  const d1 = async () => {
+    const marker = `PRESTAI-D1-${stamp()}`;
+    const page = await t.page();
+    await page.goto(`${admin}/index.php?controller=AdminLogin`);
+    await page.fill('#email', t.env.adminMail);
+    await page.fill('#passwd', marker);
+    const [posted] = await Promise.all([page.waitForResponse((r) => r.request().method() === 'POST' && /login/i.test(r.url())), page.click('#submit_login')]);
+    const adminToken = posted.headers()['x-debug-token'] || '';
+    await page.context().close();
+    const apiToken = (await fetch(`${base}/admin-api/products`, { redirect: 'manual' })).headers.get('x-debug-token') || '';
+    const ask = async (url) => {
+      const response = await fetch(url, { redirect: 'manual' });
+      const body = await response.text();
+      return { status: response.status, login: /\/login\b/.test(response.headers.get('location') || ''), marker: body.includes(marker), body: body.slice(0, 40) };
+    };
+    // After the patch the Admin API records no profile: its routes are asked with the token of the back office.
+    return { adminToken, apiToken,
+      adminProfiler: await ask(`${admin}/_profiler/${adminToken || 'none'}?panel=request`), adminToolbar: await ask(`${admin}/_wdt/${adminToken || 'none'}`),
+      apiProfiler: await ask(`${base}/admin-api/_profiler/${apiToken || adminToken || 'none'}`), apiToolbar: await ask(`${base}/admin-api/_wdt/${apiToken || adminToken || 'none'}`) };
+  };
+  const d1Seen = (d) => d.adminToken !== '' && d.adminProfiler.status === 200 && d.adminProfiler.marker === true && d.adminToolbar.status === 200
+    && d.apiToken !== '' && d.apiProfiler.status === 200 && d.apiToolbar.status === 200;
+
   // B8 / B9: free carts (a voucher of 100 %, free shipping); each free order asked several times at once.
   const freeCarts = (scenario, count, uses) => json(php(`$stamp = '${stamp()}';
 Context::getContext()->container = PrestaShop\\PrestaShop\\Adapter\\ContainerBuilder::getContainer('front', _PS_MODE_DEV_);
@@ -568,6 +595,11 @@ echo json_encode(['orders' => $orders, 'uses' => (int) Db::getInstance()->getVal
     t.check('Avant le correctif : B12 reproduite (nom de module en ../ : le fichier hors du dossier des modules inclus)', before.B12.included === 'inclus', brief(before.B12));
     before.B14 = await b14();
     t.check('Avant le correctif : B14 reproduite (nom d’e-mail en ../ : le fichier écrit hors du dossier des e-mails)', before.B14.written === 'écrit', brief(before.B14));
+  }
+  if (has('debug-tools')) {
+    before.D1 = await d1();
+    t.check('Avant le correctif : D1 reproduite (mode débogage : profil de la connexion au back-office, mot de passe tapé compris, et barre _wdt lus sans connexion ; profil et barre servis par l’API d’administration)',
+      d1Seen(before.D1), brief(before.D1));
   }
   if (has('debug-cookie')) {
     before.B15 = b15(false);
@@ -666,6 +698,26 @@ echo json_encode(['refused' => $refused, 'msg' => $msg]);`)) || {};
       after.injected === false && after.expr === 'refus' && after.rejected === true && after.writeGuard === 'refus', brief(after));
   }
 
+  if (has('debug-tools')) {
+    const after = await d1();
+    t.check('D1 refusée : profil et barre _wdt du back-office redirigés vers la connexion (mot de passe illisible), 403 sur l’API d’administration, qui n’enregistre plus de profil',
+      after.adminToken !== '' && after.adminProfiler.status === 302 && after.adminProfiler.login === true && after.adminProfiler.marker === false
+      && after.adminToolbar.status === 302 && after.adminToolbar.login === true && after.apiToken === '' && after.apiProfiler.status === 403 && after.apiToolbar.status === 403, brief(after));
+    // Normal use: the profiler for a logged-in employee; the Admin API with PS_ADMIN_API_FORCE_DEBUG_SECURED at 0, the
+    // setting of a developer, serves it again (as 9.2.2 does).
+    const page = await login();
+    const own = await page.context().request.get(`${admin}/_profiler/${after.adminToken}?panel=request`, { maxRedirects: 0 });
+    const ownBody = await own.text();
+    await page.context().close();
+    const secured = String(php(`echo (int) Configuration::get('PS_ADMIN_API_FORCE_DEBUG_SECURED');`)).trim();
+    php(`Configuration::updateValue('PS_ADMIN_API_FORCE_DEBUG_SECURED', 0); echo 'ok';`);
+    const openToken = (await fetch(`${base}/admin-api/products`, { redirect: 'manual' })).headers.get('x-debug-token') || '';
+    const open = openToken ? (await fetch(`${base}/admin-api/_profiler/${openToken}`, { redirect: 'manual' })).status : 0;
+    php(`Configuration::updateValue('PS_ADMIN_API_FORCE_DEBUG_SECURED', ${Number(secured) ? 1 : 0}); echo 'ok';`);
+    t.check('Usage normal en mode débogage : profileur ouvert à l’employé connecté ; API d’administration avec PS_ADMIN_API_FORCE_DEBUG_SECURED à 0 (réglage de développement) : profileur servi, comme 9.2.2',
+      own.status() === 200 && ownBody.includes(after.adminToken) && secured === '1' && openToken !== '' && open === 200, brief({ own: own.status(), secured, openToken, open }));
+  }
+
   // 6. Reverted by the console: the official files back.
   for (const patch of patches.slice().reverse()) {
     const result = cli('revert', patch.key, '--confirm=OUI');
@@ -678,6 +730,10 @@ echo json_encode(['refused' => $refused, 'msg' => $msg]);`)) || {};
     const again = await b17();
     t.check('Après le retour arrière : B17 de nouveau reproduite (le retour arrière remet bien le code d’origine)', again.refOnly === 'fichier', brief(again));
   }
+  if (has('debug-tools')) {
+    const again = await d1();
+    t.check('Après le retour arrière : D1 de nouveau reproduite (fichiers d’origine et cache vidé : profileur lu sans connexion)', d1Seen(again), brief(again));
+  }
 
   // 7. The traces of the attacks refused, expected in the logs: counted, then removed, and only them (the lines and
   // rows written since the start of the test that carry these messages).
@@ -685,6 +741,8 @@ echo json_encode(['refused' => $refused, 'msg' => $msg]);`)) || {};
     cart: 'Cart cannot be loaded or an order has already been placed using this cart',
     column: "Unknown column '(SELECT/**/COUNT(*)/**/FROM/**/",
     denied: 'You do not have permission to view this.',
+    // D1: the requests of the test to the Admin API carry no token (401).
+    token: 'TokenAuthenticator: No Authorization header provided',
   };
   const removed = json(php(`$marks = json_decode(base64_decode('${b64(marks)}'), true);
 $noise = json_decode(base64_decode('${b64(JSON.stringify(noise))}'), true);
@@ -707,9 +765,10 @@ foreach ($noise as $key => $text) {
     $db->delete('log', $where);
 }
 echo json_encode($removed);`)) || {};
-  t.check('Journaux : traces attendues des attaques refusées, comptées puis retirées (paniers en double refusés par le verrou'
-    + (has('catch-up-9-1-5') ? ', colonne inconnue de A3, 403 de A4' : '') + ')',
-    (!has('concurrent-orders') || removed.cart > 0) && (!has('catch-up-9-1-5') || (removed.column > 0 && removed.denied > 0)), brief(removed));
+  const traces = [has('concurrent-orders') ? 'paniers en double refusés par le verrou' : '', has('catch-up-9-1-5') ? 'colonne inconnue de A3, 403 de A4' : '',
+    has('debug-tools') ? 'requêtes de D1 sans jeton à l’API d’administration' : ''].filter(Boolean);
+  t.check(`Journaux : traces attendues des attaques refusées, comptées puis retirées (${traces.join(', ')})`,
+    (!has('concurrent-orders') || removed.cart > 0) && (!has('catch-up-9-1-5') || (removed.column > 0 && removed.denied > 0)) && (!has('debug-tools') || removed.token > 0), brief(removed));
 });
 
 // -1, 0, 1 as version_compare.

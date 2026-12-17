@@ -6,7 +6,7 @@
   },
   "9.2": {
    "supported": true,
-   "last": "9.2.1"
+   "last": "9.2.2"
   }
  },
  "advisories": [
@@ -403,6 +403,21 @@
    "hotfix_modules": [
     "pshotfix_ghsaw9f3qc75qgx9"
    ]
+  },
+  {
+   "id": "D1",
+   "ghsa": null,
+   "cvss": null,
+   "exposure": "anonymous",
+   "title": {
+    "en": "Debug mode: the Symfony profiler readable without login",
+    "fr": "Mode débogage : profileur Symfony lisible sans connexion"
+   },
+   "from": "9.0.0",
+   "fixed_in": "9.2.2",
+   "way": "patch",
+   "lot": 3,
+   "patch": "debug-tools"
   }
  ]
 }

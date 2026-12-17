@@ -2,7 +2,7 @@
 
 Le catalogue des correctifs de sécurité de PrestaShop que lit **PrestAI Core** (2.27.0 et suivantes) : pour chaque
 faille publiée par PrestaShop, son état sur la boutique, et, quand c'est possible sans monter de version, le correctif
-à appliquer à la version exacte de la boutique (9.1.4, 9.1.5…). Core n'applique jamais rien seul : chaque correctif est
+à appliquer à la version exacte de la boutique (9.1.4, 9.1.5, 9.2.1…). Core n'applique jamais rien seul : chaque correctif est
 le choix d'un super administrateur, sur la page « Correctifs de sécurité » de Core ou en console.
 
 Le contenu ne vient que de corrections déjà publiées par PrestaShop : les fichiers de `patches/` sont des fichiers de
@@ -56,10 +56,13 @@ avant de vérifier une signature.
 « avant » de chaque fichier est celle du fichier officiel de la version (GitHub, au tag de la version, gardé dans
 `.cache/` ; ou `--prestashop <clone de PrestaShop>`), « absent » pour un fichier que le correctif crée. `bin/build
 --check` reconstruit le catalogue depuis ses sources et compare les octets ; `--dist` écrit seulement les fichiers. Le
-constructeur refuse ce que Core refuserait : un chemin hors de `classes/`, `controllers/`, `src/`, `{admin}/` et
-`img/.htaccess`, sous `modules/`, `themes/`, `override/`, `config/`, `app/`, `vendor/`, `install/`, `var/`, `upload/`
-ou `download/`, avec `..` ou absolu ; un fichier identique à l'officiel ; un avis ou un correctif qui nomme ce qui
-n'existe pas.
+constructeur refuse ce que Core refuserait : un chemin hors de `classes/`, `controllers/`, `src/`, `{admin}/` et de
+trois fichiers nommés en entier, sous `modules/`, `themes/`, `override/`, `config/`, `app/`, `vendor/`, `install/`,
+`var/`, `upload/` ou `download/`, avec `..` ou absolu ; un fichier identique à l'officiel ; un avis ou un correctif qui
+nomme ce qui n'existe pas. Les trois fichiers nommés : `img/.htaccess`, puis `app/config/admin/security.yml` et
+`app/config/admin-api/services.yml` (le pare-feu du back-office et les services de l'API d'administration), permis
+par **PrestAI Core 2.36.0 ou plus** ; un Core plus ancien refuse le correctif qui les touche (« refusé » sur sa page)
+et lit le reste du catalogue. Rien d'autre sous `app/`.
 
 ## La CI
 
@@ -69,7 +72,7 @@ n'existe pas.
   propre de chaque version du catalogue (scripts de [prestai-ci](https://github.com/PrestaAI/prestai-ci), `v1`), avec
   la dernière release de PrestAI Core : chaque correctif « à appliquer », appliqué par la console, puis retiré ; avant
   lui, la faille constatée ; après lui, refusée, et l'usage normal (commande payée par virement, commande gratuite avec
-  un bon, listes, notifications, export) ; puis la montée de version par l'assistant de PrestaShop (`bin/upgrade` de
+  un bon, listes, notifications, export, profileur ouvert à l'employé connecté) ; puis la montée de version par l'assistant de PrestaShop (`bin/upgrade` de
   prestai-ci) de la plus ancienne version du catalogue à chaque version plus récente connue de l'assistant.
 - La release (`release.yml`) ne publie que si tout passe, Core vérifiant lui-même la signature du catalogue.
 
@@ -80,7 +83,7 @@ dépôt, à la demande ou sur un tag.
 
 ## Publier un catalogue
 
-1. Les correctifs construits, prouvés sur les bancs (9.1.4 et 9.1.5), relus : une branche `feature/catalog-NNNN` avec
+1. Les correctifs construits, prouvés sur les bancs (les versions du catalogue), relus : une branche `feature/catalog-NNNN` avec
    les sources, `catalog/catalog.json` construit (numéro, date) et la section `## catalog-NNNN` de `CHANGELOG.md`.
 2. Le script de publication, sur le PC qui a la clé principale : il vérifie la branche et l'empreinte du catalogue
    relu, signe `catalog/catalog.json` avec la clé principale (la phrase de passe est demandée, jamais écrite),
