@@ -1,7 +1,7 @@
 {
  "format": 1,
- "number": 2,
- "date": "2026-12-13T11:15:00Z",
+ "number": 3,
+ "date": "2026-12-17T19:45:00Z",
  "branches": {
   "9.1": {
    "supported": false,
@@ -9,7 +9,7 @@
   },
   "9.2": {
    "supported": true,
-   "last": "9.2.1"
+   "last": "9.2.2"
   }
  },
  "advisories": [
@@ -406,6 +406,21 @@
    "hotfix_modules": [
     "pshotfix_ghsaw9f3qc75qgx9"
    ]
+  },
+  {
+   "id": "D1",
+   "ghsa": "GHSA-cw6r-fp2q-93mx",
+   "cvss": 9.8,
+   "exposure": "anonymous",
+   "title": {
+    "en": "Debug mode: Symfony profiler reachable without authentication, exposing the shop files and secrets",
+    "fr": "Mode débogage : profileur Symfony accessible sans connexion, fichiers et secrets de la boutique exposés"
+   },
+   "from": "9.0.0",
+   "fixed_in": "9.2.2",
+   "way": "patch",
+   "lot": 3,
+   "patch": "debug-tools"
   }
  ],
  "patches": {
@@ -749,6 +764,74 @@
       "before": "e1009a9a9794eb5f98b1908225720c536bf85c5c241e449e285545cfafec910c",
       "after": "fef958934db1a949829242e3d6ceeb04fada3ba3da182919af20936db1c0c5f1",
       "size": 8381
+     }
+    ]
+   }
+  },
+  "debug-tools": {
+   "advisories": [
+    "D1"
+   ],
+   "symfony_cache": true,
+   "versions": {
+    "9.1.4": [
+     {
+      "path": "app/config/admin/security.yml",
+      "before": "792ef9245c97cd4680513ca67b28206b3ec58e777eae7267259eab261bd67bf6",
+      "after": "0b6a279f98646df8cff0f0eb1da6d59b5f0889dd41a42cb9b201d3e98b60bd4a",
+      "size": 1920
+     },
+     {
+      "path": "app/config/admin-api/services.yml",
+      "before": "f7cf11151511620c534b0d491428d2ed9f0b5d0642fcab84442f5f2357c94a34",
+      "after": "6ad72f0ba941517da79f850877f54dd1a6cd378301cfe31932a2ef8e596d9bf4",
+      "size": 4284
+     },
+     {
+      "path": "src/PrestaShopBundle/EventListener/API/SSLMiddlewareListener.php",
+      "before": "49e0bd87b5e593f91589df0a4fb2d67afdacc8d8fb92fdbaecba423d2a3585b8",
+      "after": "3e540676f1df216d0660f9f35e9ea93356af7210232ea2f747c20e97db916bb6",
+      "size": 4792
+     }
+    ],
+    "9.1.5": [
+     {
+      "path": "app/config/admin/security.yml",
+      "before": "792ef9245c97cd4680513ca67b28206b3ec58e777eae7267259eab261bd67bf6",
+      "after": "0b6a279f98646df8cff0f0eb1da6d59b5f0889dd41a42cb9b201d3e98b60bd4a",
+      "size": 1920
+     },
+     {
+      "path": "app/config/admin-api/services.yml",
+      "before": "f7cf11151511620c534b0d491428d2ed9f0b5d0642fcab84442f5f2357c94a34",
+      "after": "6ad72f0ba941517da79f850877f54dd1a6cd378301cfe31932a2ef8e596d9bf4",
+      "size": 4284
+     },
+     {
+      "path": "src/PrestaShopBundle/EventListener/API/SSLMiddlewareListener.php",
+      "before": "49e0bd87b5e593f91589df0a4fb2d67afdacc8d8fb92fdbaecba423d2a3585b8",
+      "after": "3e540676f1df216d0660f9f35e9ea93356af7210232ea2f747c20e97db916bb6",
+      "size": 4792
+     }
+    ],
+    "9.2.1": [
+     {
+      "path": "app/config/admin/security.yml",
+      "before": "792ef9245c97cd4680513ca67b28206b3ec58e777eae7267259eab261bd67bf6",
+      "after": "0b6a279f98646df8cff0f0eb1da6d59b5f0889dd41a42cb9b201d3e98b60bd4a",
+      "size": 1920
+     },
+     {
+      "path": "app/config/admin-api/services.yml",
+      "before": "3ab5f0fc10e80041b5ed80997564cf54dc9ec97087ff23baa62ded31b05edddc",
+      "after": "75712892eaa3f3458fe370cdc1c157dfeae16f6bad46255591166a84bff54927",
+      "size": 6130
+     },
+     {
+      "path": "src/PrestaShopBundle/EventListener/API/SSLMiddlewareListener.php",
+      "before": "49e0bd87b5e593f91589df0a4fb2d67afdacc8d8fb92fdbaecba423d2a3585b8",
+      "after": "3e540676f1df216d0660f9f35e9ea93356af7210232ea2f747c20e97db916bb6",
+      "size": 4792
      }
     ]
    }

@@ -9,13 +9,17 @@ plus ancien, il est « refusé » sur sa page et le reste du catalogue est lu co
 
 | Correctif | Avis | 9.1.4 | 9.1.5 | 9.2.1 | Source dans PrestaShop |
 |---|---|---|---|---|---|
-| `debug-tools` | D1 | 3 fichiers | 3 | 3 | 8839254 (« Harden debug tools access »), de 9.2.2 ; vide le cache Symfony |
+| `debug-tools` | D1 (GHSA-cw6r-fp2q-93mx, 9,8) | 3 fichiers | 3 | 3 | 8839254 (« Harden debug tools access »), de 9.2.2 ; vide le cache Symfony |
 
-D1, « Mode débogage : profileur Symfony lisible sans connexion » (libellé provisoire, en attendant l'avis de
-PrestaShop) : en mode débogage, le profileur Symfony et sa barre (`_profiler`, `_wdt`) s'ouvraient sans connexion, sur
-le back-office (pare-feu `dev` sans sécurité, `app/config/admin/security.yml`) et sur l'API d'administration (routes
-laissées passer par `SSLMiddlewareListener`). Un profil garde la requête entière, jusqu'au mot de passe tapé à la
-connexion au back-office. Exposé seulement quand le mode débogage est actif ; de 9.0.0 à 9.2.1, corrigé en 9.2.2.
+D1 (GHSA-cw6r-fp2q-93mx, critique, 9,8), « Mode débogage : profileur Symfony accessible sans connexion, fichiers et
+secrets de la boutique exposés » : en mode débogage, le profileur Symfony et sa barre (`_profiler`, `_wdt`)
+s'ouvraient sans connexion, sur le back-office (pare-feu `dev` sans sécurité, `app/config/admin/security.yml`) et sur
+l'API d'administration (routes laissées passer par `SSLMiddlewareListener`). Un profil garde la requête entière,
+jusqu'au mot de passe tapé à la connexion au back-office, et la lecture de fichiers du profileur (`_profiler/open`)
+montre les fichiers de la boutique, `app/config/parameters.php` compris (accès à la base, secrets des cookies et des
+jetons de l'API d'administration). Exposé seulement quand le mode débogage est actif ; de 9.0.0 à 9.2.1, corrigé en
+9.2.2. Le correctif ferme l'accès sans changer les secrets : une boutique publique qui a tourné en mode débogage est à
+tenir pour exposée (la note de PrestaShop 9.2.2 explique comment changer ceux de `parameters.php`).
 
 Après le correctif, comme en 9.2.2 : le back-office renvoie le profileur vers la connexion (un employé connecté
 l'ouvre toujours) ; l'API d'administration répond 403 à `_wdt`, `_profiler` et `_preview_error` et n'enregistre plus

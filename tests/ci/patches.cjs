@@ -7,7 +7,7 @@
 //   every advisory fixed in this version « integrated »;
 // - before the patches, the flaws seen: B17 (a customization file with the order reference alone), B18 (the reset
 //   token computed from the time and the secure key), A1 to A5 when the version has the catch-up, D1 (in debug mode,
-//   the profiler of Symfony read with no login, on the back office and on the Admin API);
+//   the profiler of Symfony read with no login, on the back office and on the Admin API, its file viewer included);
 // - the patches applied by the console (--confirm=OUI, --files), each file checked against the catalog;
 // - after: B8 (two orders at once, one voucher of one use: used once), B9 (a free cart asked six times at once: one
 //   order), B17, B18, A1 to A5, D1 refused; normal use (an order paid by bank wire, a free order with a voucher, the list
@@ -479,7 +479,8 @@ echo json_encode(['copied' => (bool) $ok]);`)) || {};
 
   // D1: the profiler of Symfony in debug mode (the shop of the test runs with PS_DEV_MODE=1). A login to the back office
   // with a wrong password carrying a marker; the profile of that request and its toolbar (_wdt) asked with no cookie,
-  // then the profile and the toolbar of a request to the Admin API asked from the Admin API itself.
+  // then the profile and the toolbar of a request to the Admin API asked from the Admin API itself; and the file viewer
+  // of the profiler (_profiler/open) on both sides, asked for app/config/parameters.php.
   const d1 = async () => {
     const marker = `PRESTAI-D1-${stamp()}`;
     const page = await t.page();
@@ -495,13 +496,22 @@ echo json_encode(['copied' => (bool) $ok]);`)) || {};
       const body = await response.text();
       return { status: response.status, login: /\/login\b/.test(response.headers.get('location') || ''), marker: body.includes(marker), body: body.slice(0, 40) };
     };
+    // The file holds the credentials of the database and the secrets of the shop: only the presence of one of its key
+    // names is kept, nothing of the file goes in the report.
+    const read = async (root) => {
+      const response = await fetch(`${root}/_profiler/open?file=app/config/parameters.php&line=1`, { redirect: 'manual' });
+      const body = await response.text();
+      return { status: response.status, login: /\/login\b/.test(response.headers.get('location') || ''), keys: body.includes('database_password') };
+    };
     // After the patch the Admin API records no profile: its routes are asked with the token of the back office.
     return { adminToken, apiToken,
       adminProfiler: await ask(`${admin}/_profiler/${adminToken || 'none'}?panel=request`), adminToolbar: await ask(`${admin}/_wdt/${adminToken || 'none'}`),
-      apiProfiler: await ask(`${base}/admin-api/_profiler/${apiToken || adminToken || 'none'}`), apiToolbar: await ask(`${base}/admin-api/_wdt/${apiToken || adminToken || 'none'}`) };
+      apiProfiler: await ask(`${base}/admin-api/_profiler/${apiToken || adminToken || 'none'}`), apiToolbar: await ask(`${base}/admin-api/_wdt/${apiToken || adminToken || 'none'}`),
+      adminFile: await read(admin), apiFile: await read(`${base}/admin-api`) };
   };
   const d1Seen = (d) => d.adminToken !== '' && d.adminProfiler.status === 200 && d.adminProfiler.marker === true && d.adminToolbar.status === 200
-    && d.apiToken !== '' && d.apiProfiler.status === 200 && d.apiToolbar.status === 200;
+    && d.apiToken !== '' && d.apiProfiler.status === 200 && d.apiToolbar.status === 200
+    && d.adminFile.status === 200 && d.adminFile.keys === true && d.apiFile.status === 200 && d.apiFile.keys === true;
 
   // B8 / B9: free carts (a voucher of 100 %, free shipping); each free order asked several times at once.
   const freeCarts = (scenario, count, uses) => json(php(`$stamp = '${stamp()}';
@@ -598,7 +608,7 @@ echo json_encode(['orders' => $orders, 'uses' => (int) Db::getInstance()->getVal
   }
   if (has('debug-tools')) {
     before.D1 = await d1();
-    t.check('Avant le correctif : D1 reproduite (mode débogage : profil de la connexion au back-office, mot de passe tapé compris, et barre _wdt lus sans connexion ; profil et barre servis par l’API d’administration)',
+    t.check('Avant le correctif : D1 reproduite (mode débogage : profil de la connexion au back-office, mot de passe tapé compris, barre _wdt et app/config/parameters.php lus sans connexion ; profil, barre et fichier servis par l’API d’administration)',
       d1Seen(before.D1), brief(before.D1));
   }
   if (has('debug-cookie')) {
@@ -700,9 +710,10 @@ echo json_encode(['refused' => $refused, 'msg' => $msg]);`)) || {};
 
   if (has('debug-tools')) {
     const after = await d1();
-    t.check('D1 refusée : profil et barre _wdt du back-office redirigés vers la connexion (mot de passe illisible), 403 sur l’API d’administration, qui n’enregistre plus de profil',
+    t.check('D1 refusée : profil, barre _wdt et lecture de fichier du back-office redirigés vers la connexion (mot de passe et app/config/parameters.php illisibles), 403 sur l’API d’administration, qui n’enregistre plus de profil',
       after.adminToken !== '' && after.adminProfiler.status === 302 && after.adminProfiler.login === true && after.adminProfiler.marker === false
-      && after.adminToolbar.status === 302 && after.adminToolbar.login === true && after.apiToken === '' && after.apiProfiler.status === 403 && after.apiToolbar.status === 403, brief(after));
+      && after.adminToolbar.status === 302 && after.adminToolbar.login === true && after.apiToken === '' && after.apiProfiler.status === 403 && after.apiToolbar.status === 403
+      && after.adminFile.status === 302 && after.adminFile.login === true && after.adminFile.keys === false && after.apiFile.status === 403 && after.apiFile.keys === false, brief(after));
     // Normal use: the profiler for a logged-in employee; the Admin API with PS_ADMIN_API_FORCE_DEBUG_SECURED at 0, the
     // setting of a developer, serves it again (as 9.2.2 does).
     const page = await login();
@@ -732,7 +743,7 @@ echo json_encode(['refused' => $refused, 'msg' => $msg]);`)) || {};
   }
   if (has('debug-tools')) {
     const again = await d1();
-    t.check('Après le retour arrière : D1 de nouveau reproduite (fichiers d’origine et cache vidé : profileur lu sans connexion)', d1Seen(again), brief(again));
+    t.check('Après le retour arrière : D1 de nouveau reproduite (fichiers d’origine et cache vidé : profileur et app/config/parameters.php lus sans connexion)', d1Seen(again), brief(again));
   }
 
   // 7. The traces of the attacks refused, expected in the logs: counted, then removed, and only them (the lines and

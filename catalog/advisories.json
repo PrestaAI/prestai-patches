@@ -406,12 +406,12 @@
   },
   {
    "id": "D1",
-   "ghsa": null,
-   "cvss": null,
+   "ghsa": "GHSA-cw6r-fp2q-93mx",
+   "cvss": 9.8,
    "exposure": "anonymous",
    "title": {
-    "en": "Debug mode: the Symfony profiler readable without login",
-    "fr": "Mode débogage : profileur Symfony lisible sans connexion"
+    "en": "Debug mode: Symfony profiler reachable without authentication, exposing the shop files and secrets",
+    "fr": "Mode débogage : profileur Symfony accessible sans connexion, fichiers et secrets de la boutique exposés"
    },
    "from": "9.0.0",
    "fixed_in": "9.2.2",
